@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>歯車連動シミュレーター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* キャンバスの背景を方眼紙風にして工学的な雰囲気を出す */
+        canvas {
+            background-color: #f8fafc;
+            background-image: 
+                linear-gradient(#e2e8f0 1px, transparent 1px),
+                linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+            background-size: 25px 25px;
+            background-position: center center;
+            cursor: grab;
+            touch-action: none; /* タッチデバイスでのスクロールを防止 */
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        /* スクロールバーのカスタマイズ */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* ピカッと光るアニメーション */
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 5px rgba(249, 115, 22, 0.2); }
+            50% { box-shadow: 0 0 15px rgba(249, 115, 22, 0.6); }
+        }
+        .warning-glow {
+            animation: pulse-glow 1s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 h-screen flex flex-col font-sans text-slate-800 overflow-hidden">
+
+    <!-- ヘッダー -->
+    <header class="bg-slate-800 text-white p-4 shadow-md flex justify-between items-center z-10 shrink-0">
+        <div>
+            <h1 class="text-xl font-bold flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-400"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                歯車連動シミュレーター
+            </h1>
+            <p class="text-xs text-slate-300 mt-0.5 ml-8 hidden sm:block">減速比とトルクの変化を視覚的に学ぶ</p>
+        </div>
+        <div class="text-sm font-medium text-slate-300">
+            ダブルクリックで歯車を削除
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <div class="flex flex-1 overflow-hidden flex-col md:flex-row">
+        
+        <!-- 左側コントロールパネル -->
+        <aside class="w-full md:w-80 bg-white border-r border-slate-200 shadow-sm flex flex-col z-10 shrink-0 overflow-y-auto max-h-[40vh] md:max-h-none">
+            <div class="p-5 space-y-6">
+                
+                <!-- システム総合分析 (高校生向け工夫) -->
+                <section class="bg-indigo-50 p-4 rounded-xl border border-indigo-100 shadow-sm relative overflow-hidden">
+                    <!-- 背景の装飾 -->
+                    <svg class="absolute -right-4 -bottom-4 text-indigo-100 w-24 h-24 opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.06-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.73,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.06,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.49-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg>
+                    
+                    <h2 class="text-sm font-bold text-indigo-800 mb-3 flex items-center gap-2 relative z-10">
+                        <svg class="text-indigo-500" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                        システム総合分析
+                    </h2>
+                    <div id="systemAnalysis" class="text-sm text-indigo-900 space-y-2 relative z-10 min-h-[100px]">
+                        <p class="text-xs text-indigo-700/70 mt-4 text-center">歯車を繋ぐと、最終出力の<br>データと豆知識が表示されます。</p>
+                    </div>
+                </section>
+
+                <!-- モーター制御 -->
+                <section class="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <h2 class="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                        <svg class="text-red-500" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                        モーター制御（赤色ギア）
+                    </h2>
+                    <div class="space-y-4">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span>回転速度 (RPM)</span>
+                                <span id="speedDisplay" class="font-mono font-bold text-blue-600">30</span>
+                            </div>
+                            <input type="range" id="motorSpeed" min="-180" max="180" value="30" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+                                <span>逆転</span>
+                                <span>停止</span>
+                                <span>正転</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 歯車追加 -->
+                <section>
+                    <h2 class="text-sm font-bold text-slate-700 mb-3 border-b pb-2">歯車を追加</h2>
+                    <div class="flex gap-2 items-end">
+                        <div class="flex-1">
+                            <label class="block text-xs text-slate-500 mb-1">歯数 (8 ~ 60)</label>
+                            <input type="number" id="newTeeth" value="24" min="8" max="60" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5">
+                        </div>
+                        <button id="addGearBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg text-sm px-4 py-2.5 transition-colors shadow-sm flex items-center gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                            追加
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-2">※追加後、ドラッグして他の歯車に近づけると噛み合います。</p>
+                </section>
+
+                <!-- アクション -->
+                <section>
+                    <button id="clearBtn" class="w-full bg-white border border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 font-medium rounded-lg text-sm px-4 py-2 transition-colors">
+                        モーター以外を全消去
+                    </button>
+                </section>
+
+                <!-- 解説 -->
+                <section class="bg-blue-50 p-4 rounded-xl border border-blue-100 text-sm">
+                    <h3 class="font-bold text-blue-800 mb-2 flex items-center gap-1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                        減速比（ギア比）とは？
+                    </h3>
+                    <p class="text-blue-900 text-xs leading-relaxed mb-2">
+                        駆動する歯車（入力）から、従動する歯車（出力）へ回転を伝える際の比率です。
+                    </p>
+                    <div class="bg-white p-2 rounded border border-blue-200 text-xs font-mono mb-2">
+                        速度比 = 入力の歯数 ÷ 出力の歯数<br>
+                        トルク比 = 出力の歯数 ÷ 入力の歯数
+                    </div>
+                    <p class="text-blue-900 text-xs leading-relaxed">
+                        大きな歯車を回すと速度は落ちますが、トルク（回す力）は大きくなります。
+                    </p>
+                </section>
+
+            </div>
+        </aside>
+
+        <!-- キャンバスエリア -->
+        <main class="flex-1 relative">
+            <canvas id="simCanvas" class="absolute inset-0 w-full h-full"></canvas>
+            
+            <!-- ロック警告表示 -->
+            <div id="lockWarning" class="absolute top-4 left-1/2 transform -translate-x-1/2 bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded shadow-md hidden flex items-center gap-2 transition-opacity z-20">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span class="font-bold">機構がロックされています！</span>
+                <span class="text-sm">歯車の配置に矛盾があります（回らない組み合わせです）。</span>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        /**
+         * 歯車連動シミュレーター エンジン
+         */
+
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // 物理定数
+        const MODULE = 8; // モジュール（歯の大きさの基準。すべての歯車で共通）
+        const TOOTH_HEIGHT = MODULE * 2.25; // 全歯丈
+        const SNAP_DISTANCE = 25; // 吸着する距離の許容範囲 (px)
+
+        // 状態変数
+        let gears = [];
+        let nextGearId = 1;
+        let draggingGear = null;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+        let isSystemLocked = false;
+        let lastTime = performance.now();
+
+        // パーティクル（火花）システム
+        let particles = [];
+
+        // カラーパレット (追加されるギアの色)
+        const GEAR_COLORS = [
+            '#3b82f6', // Blue
+            '#10b981', // Emerald
+            '#f59e0b', // Amber
+            '#8b5cf6', // Violet
+            '#06b6d4', // Cyan
+            '#ec4899', // Pink
+            '#64748b'  // Slate
+        ];
+
+        class Gear {
+            constructor(x, y, teeth, isMotor = false) {
+                this.id = nextGearId++;
+                this.x = x;
+                this.y = y;
+                this.teeth = Math.max(4, Math.floor(teeth));
+                this.isMotor = isMotor;
+                
+                // 色の決定
+                if (isMotor) {
+                    this.color = '#ef4444'; // Red
+                } else {
+                    this.color = GEAR_COLORS[Math.floor(Math.random() * GEAR_COLORS.length)];
+                }
+
+                // 歯車の寸法計算
+                this.pitchRadius = (MODULE * this.teeth) / 2; // ピッチ円半径
+                this.outerRadius = this.pitchRadius + MODULE; // 歯先円半径
+                this.rootRadius = this.pitchRadius - MODULE * 1.25; // 歯底円半径
+
+                // 動的状態
+                this.angle = 0; // 現在の回転角 (ラジアン)
+                this.speed = 0; // 角速度 (rad/s)
+                
+                // シミュレーション計算用
+                this.drivenBy = null; 
+                this.ratio = 0; // モーターからのトルク比（1/速度比）
+            }
+
+            // 点が歯車の内側（ピッチ円内）にあるか判定
+            isPointInside(px, py) {
+                const dx = px - this.x;
+                const dy = py - this.y;
+                return (dx * dx + dy * dy) <= (this.outerRadius * this.outerRadius);
+            }
+
+            // 描画
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // ドロップシャドウ
+                ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
+                ctx.shadowBlur = 8;
+                ctx.shadowOffsetX = 3;
+                ctx.shadowOffsetY = 3;
+
+                // 歯のパス生成
+                ctx.beginPath();
+                const numTeeth = this.teeth;
+                const step = (Math.PI * 2) / numTeeth;
+                // 歯の厚みと隙間のバランス (インボリュート曲線の簡略化)
+                const toothAngle = step * 0.45; 
+
+                for (let i = 0; i < numTeeth; i++) {
+                    const angle = i * step;
+                    const rRoot = this.rootRadius;
+                    const rOuter = this.outerRadius;
+                    
+                    // 台形のような歯の形状を作成
+                    const a1 = angle - toothAngle / 2 - 0.04;
+                    const a2 = angle - toothAngle / 2 + 0.06;
+                    const a3 = angle + toothAngle / 2 - 0.06;
+                    const a4 = angle + toothAngle / 2 + 0.04;
+                    
+                    if (i === 0) {
+                        ctx.moveTo(rRoot * Math.cos(a1), rRoot * Math.sin(a1));
+                    } else {
+                        ctx.lineTo(rRoot * Math.cos(a1), rRoot * Math.sin(a1));
+                    }
+                    ctx.lineTo(rOuter * Math.cos(a2), rOuter * Math.sin(a2));
+                    ctx.lineTo(rOuter * Math.cos(a3), rOuter * Math.sin(a3));
+                    ctx.lineTo(rRoot * Math.cos(a4), rRoot * Math.sin(a4));
+                }
+                ctx.closePath();
+
+                // メタリックなグラデーション塗りつぶし
+                const grad = ctx.createLinearGradient(-this.outerRadius, -this.outerRadius, this.outerRadius, this.outerRadius);
+                if (this.isMotor) {
+                    grad.addColorStop(0, '#fca5a5');
+                    grad.addColorStop(0.5, '#ef4444');
+                    grad.addColorStop(1, '#b91c1c');
+                } else {
+                    // 基本色を元に明暗をつける
+                    ctx.fillStyle = this.color;
+                    grad.addColorStop(0, lightenColor(this.color, 40));
+                    grad.addColorStop(0.5, this.color);
+                    grad.addColorStop(1, darkenColor(this.color, 40));
+                }
+                
+                ctx.fillStyle = grad;
+                ctx.fill();
+                
+                // シャドウを消して枠線
+                ctx.shadowColor = 'transparent';
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+
+                // 肉抜き穴（軽量化デザイン）
+                if (this.pitchRadius > 30) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.pitchRadius * 0.55, 0, Math.PI * 2);
+                    // 背景色で塗って穴のように見せる
+                    ctx.fillStyle = '#f8fafc'; 
+                    ctx.fill();
+                    ctx.stroke();
+                    
+                    // スポーク（十字）を描画
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = grad;
+                    ctx.beginPath();
+                    ctx.moveTo(-this.pitchRadius * 0.55, 0); ctx.lineTo(this.pitchRadius * 0.55, 0);
+                    ctx.moveTo(0, -this.pitchRadius * 0.55); ctx.lineTo(0, this.pitchRadius * 0.55);
+                    ctx.stroke();
+                    ctx.lineWidth = 1;
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.strokeRect(-this.pitchRadius*0.55, -2, this.pitchRadius*1.1, 4);
+                    ctx.strokeRect(-2, -this.pitchRadius*0.55, 4, this.pitchRadius*1.1);
+                }
+
+                // センターの軸受け
+                ctx.beginPath();
+                ctx.arc(0, 0, MODULE, 0, Math.PI * 2);
+                ctx.fillStyle = '#475569';
+                ctx.fill();
+                ctx.stroke();
+                
+                // 回転が視覚的にわかるマーカー（黄色い点）
+                ctx.beginPath();
+                ctx.arc(this.pitchRadius * 0.75, 0, MODULE * 0.4, 0, Math.PI * 2);
+                ctx.fillStyle = '#fbbf24';
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.restore();
+
+                // 情報テキストの描画（回転させない）
+                this.drawInfo(ctx);
+            }
+
+            drawInfo(ctx) {
+                ctx.fillStyle = '#1e293b';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                // 背景の白座布団
+                const drawTextWithBg = (text, yOffset) => {
+                    const metrics = ctx.measureText(text);
+                    const w = metrics.width + 8;
+                    const h = 16;
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                    ctx.beginPath();
+                    ctx.roundRect(this.x - w/2, this.y + yOffset - h/2, w, h, 4);
+                    ctx.fill();
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillText(text, this.x, this.y + yOffset);
+                };
+
+                // モーターか、従動している場合のみ情報表示
+                if (this.isMotor) {
+                    drawTextWithBg(`Z:${this.teeth} (Motor)`, -this.pitchRadius - 15);
+                    const rpm = ((this.speed * 60) / (2 * Math.PI)).toFixed(1);
+                    drawTextWithBg(`${rpm} RPM`, this.pitchRadius + 15);
+                } else {
+                    drawTextWithBg(`Z:${this.teeth}`, -this.pitchRadius - 15);
+                    if (this.speed !== 0) {
+                        const rpm = Math.abs((this.speed * 60) / (2 * Math.PI)).toFixed(1);
+                        const trq = Math.abs(this.ratio).toFixed(2);
+                        drawTextWithBg(`${rpm} RPM`, this.pitchRadius + 15);
+                        drawTextWithBg(`Trq: x${trq}`, this.pitchRadius + 32);
+                    }
+                }
+            }
+        }
+
+        // --- ユーティリティ関数 ---
+        
+        function lightenColor(color, percent) {
+            const num = parseInt(color.replace("#",""), 16),
+            amt = Math.round(2.55 * percent),
+            R = (num >> 16) + amt,
+            B = (num >> 8 & 0x00FF) + amt,
+            G = (num & 0x0000FF) + amt;
+            return "#" + (0x1000000 + (R<255?R<1?0:R:255)*0x10000 + (B<255?B<1?0:B:255)*0x100 + (G<255?G<1?0:G:255)).toString(16).slice(1);
+        }
+        function darkenColor(color, percent) {
+            const num = parseInt(color.replace("#",""), 16),
+            amt = Math.round(2.55 * percent),
+            R = (num >> 16) - amt,
+            B = (num >> 8 & 0x00FF) - amt,
+            G = (num & 0x0000FF) - amt;
+            return "#" + (0x1000000 + (R>0?R:0)*0x10000 + (B>0?B:0)*0x100 + (G>0?G:0)).toString(16).slice(1);
+        }
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+        }
+
+        function getEventPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            if (e.touches && e.touches.length > 0) {
+                return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top };
+            }
+            return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        }
+
+        // --- 火花（過負荷）エフェクト ---
+        function spawnSparks(x, y, intensity) {
+            const amount = Math.min(Math.floor(intensity * 2), 20); // 最大20個
+            for(let i=0; i<amount; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 200 * (Math.random() > 0.5 ? 1 : -1),
+                    vy: (Math.random() - 0.5) * 200 - 50,
+                    life: 1.0, 
+                    color: `hsl(${Math.random() * 40 + 10}, 100%, 60%)` // 赤〜オレンジ〜黄
+                });
+            }
+        }
+
+        // --- 豆知識ジェネレーター ---
+        function getExampleText(ratio) {
+            if (ratio === 0) return "停止しています。";
+            if (ratio < 0.2) return "🌪️ **超絶オーバードライブ**<br>回転は爆速ですが、指で触れるだけで止まりそうなほど力がありません。（扇風機など）";
+            if (ratio >= 0.2 && ratio < 0.8) return "💨 **スピード重視セッティング**<br>自転車の「重いギア（トップギア）」の状態です。平地でスピードを出すのに適しています！";
+            if (ratio >= 0.8 && ratio <= 1.2) return "🔄 **等速伝達**<br>入力と出力がほぼ同じ。力を変えずに、回転の向きや位置だけを変える「アイドラー」的な使い方です。";
+            if (ratio > 1.2 && ratio < 3.5) return "🚴 **坂道ラクラク設定**<br>自転車の「軽いギア（1速）」相当。スピードは落ちますが、坂道を登る強い力を生み出します。";
+            if (ratio >= 3.5 && ratio < 6) return "🚗 **自動車の発進ギア**<br>車の「ローギア（1速）」くらい。止まっている重い車体をグッと前に押し出す強大なトルクです。";
+            if (ratio >= 6 && ratio < 20) return "🏗️ **ウインチ（巻き上げ機）**<br>モーターの力で何百キロという重い荷物をゆっくり持ち上げるのに使われるレベルの減速比です。";
+            if (ratio >= 20 && ratio < 60) return "⚙️ **超高トルク領域**<br>手回し発電機やオルゴールの内部機構など、何段もギアを重ねて極端に速度と力を変換しています。";
+            if (ratio >= 60 && ratio < 100) return "⌚ **時計の針レベル**<br>時計の「秒針」と「分針」の比率（1:60）がこの領域。目に見えて速度の違いがわかりますね。";
+            return "🤖 **産業用ロボットアーム**<br>100倍以上のトルク！小さなモーターの力で、とてつもない重さの鉄の塊を軽々と振り回せる比率です。";
+        }
+
+        // --- シミュレーション・ロジック ---
+
+        function updateSimulation(dt) {
+            gears.forEach(g => {
+                if (!g.isMotor) {
+                    g.speed = 0;
+                    g.ratio = 0;
+                    g.drivenBy = null;
+                }
+            });
+
+            isSystemLocked = false;
+
+            const motor = gears.find(g => g.isMotor);
+            if (!motor) return;
+
+            const speedInput = document.getElementById('motorSpeed').value;
+            const motorSpeedRad = (parseFloat(speedInput) * 2 * Math.PI) / 60;
+            
+            motor.speed = motorSpeedRad;
+            motor.ratio = 1;
+            const deltaMotorAngle = motor.speed * dt;
+            
+            // BFSのためのキューと訪問記録（深さを記録して最終出力を特定する）
+            let queue = [{ gear: motor, delta: deltaMotorAngle, depth: 0 }];
+            let visited = new Map(); 
+            visited.set(motor.id, { delta: deltaMotorAngle, depth: 0 });
+
+            let maxDepth = -1;
+            let endGear = null;
+            let totalLoadWarning = false;
+
+            while (queue.length > 0) {
+                let { gear, delta, depth } = queue.shift();
+
+                // 最終出力の記録
+                if (depth > maxDepth) {
+                    maxDepth = depth;
+                    endGear = gear;
+                }
+
+                for (let other of gears) {
+                    if (gear === other) continue;
+
+                    const dx = gear.x - other.x;
+                    const dy = gear.y - other.y;
+                    const dist = Math.hypot(dx, dy);
+                    const targetDist = gear.pitchRadius + other.pitchRadius;
+
+                    if (Math.abs(dist - targetDist) <= 2.5) {
+                        const nextDelta = -delta * (gear.teeth / other.teeth);
+                        
+                        // 過負荷（スパーク）判定：回転が速く、かつトルクの変動が大きい箇所
+                        const load = Math.abs(gear.speed) * Math.max(Math.abs(gear.ratio), Math.abs(gear.ratio * (other.teeth / gear.teeth)));
+                        if (load > 40 && Math.random() < 0.2 && !isSystemLocked) {
+                            // 噛み合いポイントを計算
+                            let pointX = gear.x + (other.x - gear.x) * (gear.pitchRadius / targetDist);
+                            let pointY = gear.y + (other.y - gear.y) * (gear.pitchRadius / targetDist);
+                            spawnSparks(pointX, pointY, load / 15);
+                            totalLoadWarning = true;
+                        }
+
+                        if (visited.has(other.id)) {
+                            const prevDelta = visited.get(other.id).delta;
+                            if (Math.abs(prevDelta - nextDelta) > 0.001) {
+                                isSystemLocked = true;
+                            }
+                        } else {
+                            other.drivenBy = gear;
+                            other.ratio = gear.ratio * (other.teeth / gear.teeth);
+                            other.speed = -gear.speed * (gear.teeth / other.teeth);
+                            visited.set(other.id, { delta: nextDelta, depth: depth + 1 });
+                            queue.push({ gear: other, delta: nextDelta, depth: depth + 1 });
+                        }
+                    }
+                }
+            }
+
+            // システム分析パネルの更新
+            const analysisEl = document.getElementById('systemAnalysis');
+            if (endGear && endGear !== motor && !isSystemLocked && motor.speed !== 0) {
+                let totalRatio = Math.abs(endGear.ratio);
+                let rpm = Math.abs((endGear.speed * 60) / (2 * Math.PI)).toFixed(1);
+                
+                // 過負荷時は枠を光らせる
+                if(totalLoadWarning) {
+                    analysisEl.parentElement.classList.add('warning-glow', 'border-orange-400', 'bg-orange-50');
+                    analysisEl.parentElement.classList.remove('border-indigo-100', 'bg-indigo-50');
+                } else {
+                    analysisEl.parentElement.classList.remove('warning-glow', 'border-orange-400', 'bg-orange-50');
+                    analysisEl.parentElement.classList.add('border-indigo-100', 'bg-indigo-50');
+                }
+
+                analysisEl.innerHTML = `
+                    <div class="flex justify-between items-end border-b border-indigo-200/50 pb-1">
+                        <span class="text-xs font-bold text-slate-600">最終出力 トルク増幅</span>
+                        <span class="font-mono font-bold text-lg ${totalRatio > 10 ? 'text-orange-600' : 'text-indigo-700'}">x${totalRatio.toFixed(2)}</span>
+                    </div>
+                    <div class="flex justify-between items-end border-b border-indigo-200/50 pb-1">
+                        <span class="text-xs font-bold text-slate-600">最終出力 回転数</span>
+                        <span class="font-mono font-bold text-lg text-indigo-700">${rpm} <span class="text-xs">RPM</span></span>
+                    </div>
+                    <div class="mt-3 bg-white/80 p-3 rounded shadow-sm border ${totalLoadWarning ? 'border-orange-300' : 'border-indigo-100'} text-xs relative">
+                        ${totalLoadWarning ? '<div class="absolute -top-2 -right-2 bg-orange-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold animate-pulse">過負荷注意!</div>' : ''}
+                        ${getExampleText(totalRatio)}
+                    </div>
+                `;
+            } else {
+                analysisEl.parentElement.classList.remove('warning-glow', 'border-orange-400', 'bg-orange-50');
+                analysisEl.parentElement.classList.add('border-indigo-100', 'bg-indigo-50');
+                analysisEl.innerHTML = `<p class="text-xs text-indigo-700/70 mt-4 text-center">歯車を繋ぐと、最終出力の<br>データと豆知識が表示されます。</p>`;
+            }
+
+            const lockWarning = document.getElementById('lockWarning');
+            if (isSystemLocked) {
+                lockWarning.classList.remove('hidden');
+                gears.forEach(g => g.speed = 0);
+            } else {
+                lockWarning.classList.add('hidden');
+                gears.forEach(g => {
+                    if (visited.has(g.id)) {
+                        g.angle += visited.get(g.id).delta;
+                    }
+                });
+            }
+        }
+
+        function checkAndSnap(movingGear) {
+            let snapped = false;
+            for (let other of gears) {
+                if (other === movingGear) continue;
+
+                const dx = movingGear.x - other.x;
+                const dy = movingGear.y - other.y;
+                const dist = Math.hypot(dx, dy);
+                const targetDist = movingGear.pitchRadius + other.pitchRadius;
+
+                if (Math.abs(dist - targetDist) < SNAP_DISTANCE) {
+                    const phi = Math.atan2(dy, dx); 
+                    movingGear.x = other.x + Math.cos(phi) * targetDist;
+                    movingGear.y = other.y + Math.sin(phi) * targetDist;
+                    
+                    const alpha = other.angle;
+                    const Zf = other.teeth;
+                    const Zm = movingGear.teeth;
+                    movingGear.angle = phi + Math.PI + (phi - alpha) * (Zf / Zm) - Math.PI / Zm;
+                    
+                    snapped = true;
+                    break;
+                }
+            }
+            return snapped;
+        }
+
+        // --- メインループ ---
+
+        function animate(time) {
+            let dt = (time - lastTime) / 1000;
+            if (dt > 0.1) dt = 0.016; 
+            lastTime = time;
+
+            updateSimulation(dt);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            gears.forEach(g => {
+                if (g.drivenBy) {
+                    ctx.beginPath();
+                    ctx.moveTo(g.x, g.y);
+                    ctx.lineTo(g.drivenBy.x, g.drivenBy.y);
+                    ctx.strokeStyle = isSystemLocked ? 'rgba(239, 68, 68, 0.5)' : 'rgba(148, 163, 184, 0.5)';
+                    ctx.stroke();
+                }
+            });
+            ctx.setLineDash([]);
+
+            gears.forEach(g => g.draw(ctx));
+
+            if (draggingGear) {
+                draggingGear.draw(ctx);
+            }
+
+            // パーティクル（火花）の描画
+            ctx.save();
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 400 * dt; // 重力（下へ落ちる）
+                p.life -= dt * 1.5; // 消滅速度
+                
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, Math.random() * 2 + 1, 0, Math.PI*2);
+                ctx.fill();
+            }
+            ctx.restore();
+
+            requestAnimationFrame(animate);
+        }
+
+        // --- イベントハンドラー ---
+
+        function onPointerDown(e) {
+            const pos = getEventPos(e);
+            for (let i = gears.length - 1; i >= 0; i--) {
+                if (gears[i].isPointInside(pos.x, pos.y)) {
+                    draggingGear = gears[i];
+                    dragOffsetX = pos.x - draggingGear.x;
+                    dragOffsetY = pos.y - draggingGear.y;
+                    
+                    gears.splice(i, 1);
+                    gears.push(draggingGear);
+                    
+                    canvas.style.cursor = 'grabbing';
+                    break;
+                }
+            }
+        }
+
+        function onPointerMove(e) {
+            if (!draggingGear) return;
+            if(e.type === 'touchmove') e.preventDefault(); 
+
+            const pos = getEventPos(e);
+            draggingGear.x = pos.x - dragOffsetX;
+            draggingGear.y = pos.y - dragOffsetY;
+
+            checkAndSnap(draggingGear);
+        }
+
+        function onPointerUp() {
+            if (draggingGear) {
+                checkAndSnap(draggingGear);
+                draggingGear = null;
+                canvas.style.cursor = 'grab';
+            }
+        }
+
+        canvas.addEventListener('dblclick', (e) => {
+            const pos = getEventPos(e);
+            for (let i = gears.length - 1; i >= 0; i--) {
+                if (gears[i].isPointInside(pos.x, pos.y)) {
+                    if (!gears[i].isMotor) {
+                        gears.splice(i, 1);
+                    }
+                    break;
+                }
+            }
+        });
+
+        document.getElementById('motorSpeed').addEventListener('input', (e) => {
+            document.getElementById('speedDisplay').textContent = e.target.value;
+        });
+
+        document.getElementById('addGearBtn').addEventListener('click', () => {
+            const teethInput = document.getElementById('newTeeth');
+            let teeth = parseInt(teethInput.value, 10);
+            if (isNaN(teeth) || teeth < 8) teeth = 8;
+            if (teeth > 60) teeth = 60;
+            teethInput.value = teeth; 
+
+            const offsetX = (Math.random() - 0.5) * 100;
+            const offsetY = (Math.random() - 0.5) * 100;
+            const newGear = new Gear(canvas.width / 2 + offsetX, canvas.height / 2 + offsetY, teeth, false);
+            gears.push(newGear);
+        });
+
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            gears = gears.filter(g => g.isMotor);
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+        canvas.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+        canvas.addEventListener('touchstart', onPointerDown, {passive: false});
+        window.addEventListener('touchmove', onPointerMove, {passive: false});
+        window.addEventListener('touchend', onPointerUp);
+
+        // --- 初期化 ---
+        
+        function init() {
+            resizeCanvas();
+            
+            const motor = new Gear(150, canvas.height / 2, 20, true);
+            gears.push(motor);
+
+            const demoGear = new Gear(0, 0, 40, false);
+            demoGear.x = motor.x + motor.pitchRadius + demoGear.pitchRadius;
+            demoGear.y = motor.y;
+            checkAndSnap(demoGear);
+            gears.push(demoGear);
+
+            requestAnimationFrame(animate);
+        }
+
+        init();
+
+    </script>
+</body>
+</html>
